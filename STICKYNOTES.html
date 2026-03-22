@@ -1,0 +1,534 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>StickyBoard</title>
+  <link href="https://fonts.googleapis.com/css2?family=Caveat:wght@400;700&family=Patrick+Hand&family=DM+Serif+Display&display=swap" rel="stylesheet"/>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: 'Patrick Hand', cursive;
+      background-color: #1a1a2e;
+      background-image:
+        radial-gradient(circle at 15% 15%, rgba(99,102,241,0.18) 0%, transparent 50%),
+        radial-gradient(circle at 85% 85%, rgba(236,72,153,0.12) 0%, transparent 50%),
+        repeating-linear-gradient(0deg, transparent, transparent 39px, rgba(255,255,255,0.03) 39px, rgba(255,255,255,0.03) 40px),
+        repeating-linear-gradient(90deg, transparent, transparent 39px, rgba(255,255,255,0.03) 39px, rgba(255,255,255,0.03) 40px);
+      height: 100vh;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* ── TOOLBAR ── */
+    #toolbar {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 12px 24px;
+      background: rgba(255,255,255,0.05);
+      backdrop-filter: blur(12px);
+      border-bottom: 1px solid rgba(255,255,255,0.08);
+      flex-wrap: wrap;
+      z-index: 1000;
+    }
+
+    #logo {
+      font-family: 'DM Serif Display', serif;
+      font-size: 22px;
+      color: #fff;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    #search {
+      flex: 1;
+      max-width: 260px;
+      background: rgba(255,255,255,0.1);
+      border: 1px solid rgba(255,255,255,0.15);
+      border-radius: 20px;
+      padding: 6px 14px;
+      color: #fff;
+      font-family: 'Patrick Hand', cursive;
+      font-size: 14px;
+      outline: none;
+    }
+    #search::placeholder { color: rgba(255,255,255,0.4); }
+
+    #color-filters {
+      display: flex;
+      gap: 6px;
+      align-items: center;
+    }
+
+    .filter-all {
+      background: rgba(255,255,255,0.1);
+      border: none;
+      border-radius: 20px;
+      padding: 4px 12px;
+      color: #fff;
+      cursor: pointer;
+      font-family: 'Patrick Hand', cursive;
+      font-size: 12px;
+      transition: background 0.2s;
+    }
+    .filter-all.active, .filter-all:hover { background: rgba(255,255,255,0.25); }
+
+    .color-dot {
+      width: 20px; height: 20px;
+      border-radius: 50%;
+      border: 2px solid transparent;
+      cursor: pointer;
+      transition: outline 0.15s;
+    }
+    .color-dot.active { outline: 2px solid #fff; }
+
+    #note-count {
+      color: rgba(255,255,255,0.5);
+      font-size: 13px;
+      margin-left: auto;
+    }
+
+    #add-btn {
+      background: linear-gradient(135deg, #6366f1, #ec4899);
+      border: none;
+      border-radius: 50%;
+      width: 40px; height: 40px;
+      font-size: 24px;
+      color: #fff;
+      cursor: pointer;
+      box-shadow: 0 4px 15px rgba(99,102,241,0.4);
+      transition: transform 0.2s;
+      display: flex; align-items: center; justify-content: center;
+    }
+    #add-btn:hover { transform: scale(1.12) rotate(5deg); }
+
+    /* ── BOARD ── */
+    #board {
+      flex: 1;
+      position: relative;
+      overflow: hidden;
+    }
+
+    #empty-msg {
+      position: absolute;
+      top: 50%; left: 50%;
+      transform: translate(-50%, -50%);
+      text-align: center;
+      color: rgba(255,255,255,0.2);
+      font-family: 'Caveat', cursive;
+      font-size: 28px;
+      pointer-events: none;
+    }
+
+    /* ── NOTE ── */
+    .note {
+      position: absolute;
+      width: 220px;
+      min-height: 180px;
+      border-radius: 4px 12px 12px 4px;
+      box-shadow: 4px 6px 18px rgba(0,0,0,0.2);
+      cursor: grab;
+      display: flex;
+      flex-direction: column;
+      font-family: 'Caveat', cursive;
+      animation: noteIn 0.25s cubic-bezier(.34,1.56,.64,1);
+      transition: box-shadow 0.2s;
+      user-select: none;
+    }
+    .note:active { cursor: grabbing; }
+    .note.pinned { box-shadow: 0 0 0 3px currentColor, 6px 8px 24px rgba(0,0,0,0.3); }
+
+    @keyframes noteIn {
+      from { opacity: 0; transform: scale(0.6) rotate(-10deg); }
+      to   { opacity: 1; }
+    }
+
+    .note-tape {
+      position: absolute;
+      top: -10px; left: 50%;
+      transform: translateX(-50%);
+      width: 50px; height: 20px;
+      background: rgba(255,255,255,0.5);
+      border-radius: 4px;
+      box-shadow: 0 1px 4px rgba(0,0,0,0.1);
+    }
+
+    .note-controls {
+      display: flex;
+      justify-content: space-between;
+      padding: 14px 10px 4px;
+      gap: 4px;
+    }
+
+    .note-btn {
+      background: rgba(0,0,0,0.08);
+      border: none;
+      border-radius: 50%;
+      width: 26px; height: 26px;
+      cursor: pointer;
+      font-size: 13px;
+      display: flex; align-items: center; justify-content: center;
+      transition: background 0.2s;
+    }
+    .note-btn:hover { background: rgba(0,0,0,0.18); }
+    .note-btn.pin-active { background: rgba(0,0,0,0.25); }
+
+    .note-body { padding: 4px 14px 8px; flex: 1; }
+
+    .note-title-view {
+      font-weight: 700;
+      font-size: 16px;
+      margin-bottom: 4px;
+    }
+    .note-content-view {
+      font-size: 15px;
+      white-space: pre-wrap;
+      line-height: 1.5;
+    }
+    .note-placeholder { opacity: 0.4; font-style: italic; }
+
+    /* Edit mode */
+    .edit-mode { display: none; flex-direction: column; gap: 6px; padding: 4px 14px 8px; }
+    .edit-mode.active { display: flex; }
+    .view-mode { display: flex; flex-direction: column; }
+    .view-mode.hidden { display: none; }
+
+    .note-input {
+      background: transparent;
+      border: none;
+      border-bottom: 1px dashed rgba(0,0,0,0.3);
+      font-family: 'Caveat', cursive;
+      font-size: 16px;
+      font-weight: 700;
+      outline: none;
+      width: 100%;
+    }
+    .note-textarea {
+      background: transparent;
+      border: none;
+      font-family: 'Caveat', cursive;
+      font-size: 15px;
+      outline: none;
+      resize: none;
+      min-height: 70px;
+      width: 100%;
+      line-height: 1.5;
+    }
+
+    .color-picker-row {
+      display: flex;
+      gap: 5px;
+      flex-wrap: wrap;
+      margin-top: 4px;
+    }
+    .color-pick-dot {
+      width: 18px; height: 18px;
+      border-radius: 50%;
+      border: 2px solid transparent;
+      cursor: pointer;
+    }
+    .color-pick-dot.selected { outline: 2px solid #333; }
+
+    .save-btn {
+      border: none;
+      border-radius: 6px;
+      padding: 3px 14px;
+      font-family: 'Caveat', cursive;
+      font-size: 14px;
+      font-weight: 700;
+      color: #fff;
+      cursor: pointer;
+      align-self: flex-start;
+    }
+
+    .note-time {
+      padding: 4px 14px 10px;
+      font-size: 10px;
+      opacity: 0.45;
+      font-family: monospace;
+    }
+  </style>
+</head>
+<body>
+
+<!-- TOOLBAR -->
+<div id="toolbar">
+  <div id="logo">📋 StickyBoard</div>
+  <input id="search" type="text" placeholder="🔍 Search notes..." oninput="renderNotes()"/>
+  <div id="color-filters"></div>
+  <span id="note-count">0 notes</span>
+  <button id="add-btn" onclick="addNote()">+</button>
+</div>
+
+<!-- BOARD -->
+<div id="board">
+  <div id="empty-msg">
+    <div style="font-size:60px;margin-bottom:12px">🗒️</div>
+    Click + to add your first note!
+  </div>
+</div>
+
+<script>
+  // ── DATA ──
+  const COLORS = [
+    { name:"Sunburst", bg:"#FFF176", border:"#F9A825", text:"#33270a" },
+    { name:"Mint",     bg:"#B9F6CA", border:"#00C853", text:"#0a2e16" },
+    { name:"Sky",      bg:"#B3E5FC", border:"#0288D1", text:"#0a1e2e" },
+    { name:"Rose",     bg:"#FFCDD2", border:"#E53935", text:"#2e0a0a" },
+    { name:"Lavender", bg:"#E1BEE7", border:"#8E24AA", text:"#1e0a2e" },
+    { name:"Peach",    bg:"#FFE0B2", border:"#FB8C00", text:"#2e1a0a" },
+  ];
+
+  const STORAGE_KEY = "stickyboard_v1";
+  let notes = [];
+  let filterColor = null;
+  let zTop = 10;
+
+  // ── LOAD from localStorage ──
+  function loadNotes() {
+    try {
+      const saved = localStorage.getItem(STORAGE_KEY);
+      notes = saved ? JSON.parse(saved) : [];
+    } catch(e) { notes = []; }
+  }
+
+  // ── SAVE to localStorage ──
+  function saveNotes() {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(notes));
+  }
+
+  // ── ADD NOTE ──
+  function addNote() {
+    const colorIdx = Math.floor(Math.random() * COLORS.length);
+    const board = document.getElementById("board");
+    const x = 60 + Math.random() * (board.offsetWidth  - 280);
+    const y = 60 + Math.random() * (board.offsetHeight - 220);
+    const rotation = (Math.random() - 0.5) * 6;
+    zTop++;
+    const note = {
+      id: Date.now().toString(),
+      title: "",
+      content: "",
+      color: COLORS[colorIdx].name,
+      x, y,
+      pinned: false,
+      rotation,
+      z: zTop,
+      createdAt: new Date().toLocaleDateString()
+    };
+    notes.push(note);
+    saveNotes();
+    renderNotes();
+    // auto-open edit on new note
+    setTimeout(() => openEdit(note.id), 50);
+  }
+
+  // ── DELETE NOTE ──
+  function deleteNote(id) {
+    notes = notes.filter(n => n.id !== id);
+    saveNotes();
+    renderNotes();
+  }
+
+  // ── PIN NOTE ──
+  function pinNote(id) {
+    const n = notes.find(n => n.id === id);
+    if (n) { n.pinned = !n.pinned; saveNotes(); renderNotes(); }
+  }
+
+  // ── UPDATE NOTE ──
+  function updateNote(id, fields) {
+    const n = notes.find(n => n.id === id);
+    if (n) { Object.assign(n, fields); saveNotes(); }
+  }
+
+  // ── OPEN EDIT ──
+  function openEdit(id) {
+    const el = document.getElementById("note-" + id);
+    if (!el) return;
+    el.querySelector(".view-mode").classList.add("hidden");
+    el.querySelector(".edit-mode").classList.add("active");
+    el.querySelector(".note-textarea").focus();
+  }
+
+  // ── SAVE EDIT ──
+  function saveEdit(id) {
+    const el = document.getElementById("note-" + id);
+    if (!el) return;
+    const title   = el.querySelector(".note-input").value;
+    const content = el.querySelector(".note-textarea").value;
+    updateNote(id, { title, content });
+    el.querySelector(".view-mode").classList.remove("hidden");
+    el.querySelector(".edit-mode").classList.remove("active");
+    // update view
+    el.querySelector(".note-title-view").textContent   = title;
+    el.querySelector(".note-content-view").textContent = content || "";
+    if (!content) el.querySelector(".note-content-view").innerHTML = '<span class="note-placeholder">Empty note...</span>';
+  }
+
+  // ── CHANGE COLOR ──
+  function changeColor(id, colorName) {
+    updateNote(id, { color: colorName });
+    const el = document.getElementById("note-" + id);
+    const c  = COLORS.find(c => c.name === colorName);
+    if (!el || !c) return;
+    el.style.background   = c.bg;
+    el.style.borderColor  = c.border;
+    el.style.color        = c.text;
+    el.querySelectorAll(".note-input, .note-textarea").forEach(i => i.style.color = c.text);
+    el.querySelector(".save-btn").style.background = c.border;
+    el.querySelectorAll(".color-pick-dot").forEach(d => {
+      d.classList.toggle("selected", d.dataset.color === colorName);
+    });
+  }
+
+  // ── DRAG ──
+  function makeDraggable(el, id) {
+    let dragging = false, ox = 0, oy = 0;
+
+    el.addEventListener("mousedown", (e) => {
+      if (e.target.closest(".note-controls") || e.target.tagName === "TEXTAREA" || e.target.tagName === "INPUT" || e.target.classList.contains("color-pick-dot") || e.target.classList.contains("save-btn")) return;
+      dragging = true;
+      const rect = el.getBoundingClientRect();
+      const board = document.getElementById("board").getBoundingClientRect();
+      ox = e.clientX - rect.left;
+      oy = e.clientY - rect.top;
+      zTop++;
+      el.style.zIndex = zTop;
+      updateNote(id, { z: zTop });
+      e.preventDefault();
+    });
+
+    document.addEventListener("mousemove", (e) => {
+      if (!dragging) return;
+      const board = document.getElementById("board").getBoundingClientRect();
+      const x = Math.max(0, e.clientX - board.left - ox);
+      const y = Math.max(0, e.clientY - board.top  - oy);
+      el.style.left = x + "px";
+      el.style.top  = y + "px";
+      updateNote(id, { x, y });
+    });
+
+    document.addEventListener("mouseup", () => { dragging = false; });
+  }
+
+  // ── RENDER ──
+  function renderNotes() {
+    const board   = document.getElementById("board");
+    const search  = document.getElementById("search").value.toLowerCase();
+    const emptyMsg = document.getElementById("empty-msg");
+
+    // remove existing notes
+    board.querySelectorAll(".note").forEach(el => el.remove());
+
+    const filtered = notes.filter(n => {
+      const matchSearch = !search || n.title.toLowerCase().includes(search) || n.content.toLowerCase().includes(search);
+      const matchColor  = !filterColor || n.color === filterColor;
+      return matchSearch && matchColor;
+    });
+
+    emptyMsg.style.display = notes.length === 0 ? "block" : "none";
+
+    filtered.forEach(n => {
+      const c = COLORS.find(c => c.name === n.color) || COLORS[0];
+
+      const el = document.createElement("div");
+      el.className = "note" + (n.pinned ? " pinned" : "");
+      el.id = "note-" + n.id;
+      el.style.cssText = `
+        left:${n.x}px; top:${n.y}px;
+        background:${c.bg};
+        border-left:5px solid ${c.border};
+        color:${c.text};
+        z-index:${n.pinned ? 999 : n.z || 1};
+        transform: rotate(${n.rotation || 0}deg);
+      `;
+
+      // Color picker dots HTML
+      const dotsHTML = COLORS.map(col => `
+        <div class="color-pick-dot ${col.name === n.color ? 'selected' : ''}"
+          style="background:${col.bg};border-color:${col.border}"
+          data-color="${col.name}"
+          onclick="changeColor('${n.id}','${col.name}')">
+        </div>`).join("");
+
+      el.innerHTML = `
+        <div class="note-tape"></div>
+
+        <div class="note-controls">
+          <button class="note-btn ${n.pinned ? 'pin-active' : ''}" onclick="pinNote('${n.id}')" title="Pin">📌</button>
+          <div style="display:flex;gap:4px">
+            <button class="note-btn" onclick="openEdit('${n.id}')" title="Edit">✏️</button>
+            <button class="note-btn" onclick="deleteNote('${n.id}')" title="Delete">🗑️</button>
+          </div>
+        </div>
+
+        <!-- VIEW MODE -->
+        <div class="view-mode">
+          <div class="note-body">
+            <div class="note-title-view" style="color:${c.text}">${n.title}</div>
+            <div class="note-content-view" style="color:${c.text}">
+              ${n.content ? n.content : '<span class="note-placeholder">Empty note...</span>'}
+            </div>
+          </div>
+        </div>
+
+        <!-- EDIT MODE -->
+        <div class="edit-mode">
+          <input  class="note-input"    style="color:${c.text}" value="${escHtml(n.title)}"   placeholder="Title..." />
+          <textarea class="note-textarea" style="color:${c.text}" placeholder="Write here...">${escHtml(n.content)}</textarea>
+          <div class="color-picker-row">${dotsHTML}</div>
+          <button class="save-btn" style="background:${c.border}" onclick="saveEdit('${n.id}')">Save</button>
+        </div>
+
+        <div class="note-time">${n.createdAt}</div>
+      `;
+
+      board.appendChild(el);
+      makeDraggable(el, n.id);
+    });
+
+    // note count
+    document.getElementById("note-count").textContent =
+      notes.length + " note" + (notes.length !== 1 ? "s" : "");
+  }
+
+  // ── COLOR FILTER BAR ──
+  function buildColorFilters() {
+    const container = document.getElementById("color-filters");
+    container.innerHTML = `<button class="filter-all active" onclick="setFilter(null, this)">All</button>`;
+    COLORS.forEach(c => {
+      const dot = document.createElement("div");
+      dot.className = "color-dot";
+      dot.style.background   = c.bg;
+      dot.style.borderColor  = c.border;
+      dot.title = c.name;
+      dot.onclick = function() { setFilter(c.name, dot); };
+      container.appendChild(dot);
+    });
+  }
+
+  function setFilter(color, el) {
+    filterColor = color;
+    document.querySelectorAll(".filter-all").forEach(b => b.classList.remove("active"));
+    document.querySelectorAll(".color-dot").forEach(d => d.classList.remove("active"));
+    el.classList.add("active");
+    renderNotes();
+  }
+
+  // ── HELPER: escape HTML ──
+  function escHtml(str) {
+    return (str || "").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
+  }
+
+  // ── INIT ──
+  loadNotes();
+  buildColorFilters();
+  renderNotes();
+</script>
+</body>
+</html>
